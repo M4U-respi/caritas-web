@@ -113,25 +113,29 @@ async function step(env: Env, req: Request, url: URL): Promise<Response> {
 		if (!r.ok) throw new Error(`${path} -> ${r.status} ${await r.text()}`);
 		return r;
 	};
+	const fkOff = () => db.prepare("PRAGMA defer_foreign_keys = on");
 	const phase = (await get("phase")) ?? "init";
 	const budget = url.searchParams.get("budget") ?? "262144";
 
 	if (phase === "init") {
 		const objs = (await (await pull("/__migrate/schema")).json()) as Obj[];
 		// 受け側の既存オブジェクトを消す(トリガー → テーブル)
-		const { results: mine } = await db.prepare("SELECT type, name FROM sqlite_master WHERE type IN ('trigger','table')").all<{ type: string; name: string }>();
+		const { results: mine } = await db.prepare("SELECT type, name FROM sqlite_master WHERE type IN ('trigger','table','view') ORDER BY rowid DESC").all<{ type: string; name: string }>();
 		const drops = [
 			...mine.filter((o) => o.type === "trigger").map((o) => db.prepare(`DROP TRIGGER IF EXISTS ${q(o.name)}`)),
+			...mine.filter((o) => o.type === "view").map((o) => db.prepare(`DROP VIEW IF EXISTS ${q(o.name)}`)),
 			...mine.filter((o) => o.type === "table" && !SKIP(o.name) && !FTS_SHADOW.test(o.name)).map((o) => db.prepare(`DROP TABLE IF EXISTS ${q(o.name)}`)),
 		];
-		for (let i = 0; i < drops.length; i += 50) await db.batch(drops.slice(i, i + 50));
+		// 子テーブルから順に消す(外部キーの確認は後回し)
+		await db.batch([fkOff(), ...drops]);
 		// テーブル作成(移行管理表を先頭に)
 		const tables = objs.filter((o) => o.type === "table" && o.sql);
 		tables.sort((a, b) => (a.name === "_emdash_migrations" ? -1 : b.name === "_emdash_migrations" ? 1 : 0));
-		await db.batch(tables.map((o) => db.prepare(o.sql!)));
+		await db.batch([fkOff(), ...tables.map((o) => db.prepare(o.sql!))]);
 		await db.batch([
 			set("tables", JSON.stringify(tables.map((o) => ({ name: o.name, virt: /VIRTUAL/i.test(o.sql!) })))),
 			set("post", JSON.stringify(objs.filter((o) => (o.type === "index" || o.type === "trigger") && o.sql).map((o) => o.sql))),
+			set("views", JSON.stringify(objs.filter((o) => o.type === "view" && o.sql).map((o) => o.sql))),
 			set("ti", "0"),
 			set("offset", "0"),
 			set("phase", "rows"),
@@ -157,13 +161,15 @@ async function step(env: Env, req: Request, url: URL): Promise<Response> {
 			const vals = Object.values(r).map(dec);
 			return db.prepare(`INSERT INTO ${q(t.name)} (${cols.map(q).join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...vals);
 		});
-		for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
+		for (let i = 0; i < stmts.length; i += 100) await db.batch([fkOff(), ...stmts.slice(i, i + 100)]);
 		await db.batch(page.done ? [set("ti", String(ti + 1)), set("offset", "0")] : [set("offset", String(page.next))]);
 		return json({ phase: "rows", table: t.name, ti, of: tables.length, inserted: stmts.length, next: page.next, done: page.done });
 	}
 	if (phase === "post") {
 		const sqls = JSON.parse((await get("post"))!) as string[];
+		const views = JSON.parse((await get("views")) ?? "[]") as string[];
 		for (let i = 0; i < sqls.length; i += 50) await db.batch(sqls.slice(i, i + 50).map((s) => db.prepare(s)));
+		if (views.length) await db.batch(views.map((s) => db.prepare(s)));
 		await db.batch([set("phase", "r2"), set("cursor", "")]);
 		return json({ phase: "r2", created: sqls.length });
 	}
