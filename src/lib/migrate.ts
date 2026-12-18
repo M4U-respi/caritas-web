@@ -181,14 +181,25 @@ async function step(env: Env, req: Request, url: URL): Promise<Response> {
 			cursor: string | null;
 		};
 		const from = Number((await get("r2i")) ?? 0);
-		const chunk = list.objects.slice(from, from + 10);
+		// 大きいファイルは1件ずつ(合計 20MB まで)
+		const chunk: { key: string; size: number }[] = [];
+		let bytes = 0;
+		for (const o of list.objects.slice(from, from + 10)) {
+			if (chunk.length && bytes + o.size > 20_000_000) break;
+			chunk.push(o);
+			bytes += o.size;
+		}
 		for (const o of chunk) {
 			const r = await pull(`/__migrate/r2get?key=${encodeURIComponent(o.key)}`);
 			const meta = JSON.parse(r.headers.get("x-custom-metadata") || "{}");
-			await env.MEDIA.put(o.key, await r.arrayBuffer(), {
+			// メモリに載せずに流し込む(長さを固定したストリーム)
+			const fl = new FixedLengthStream(o.size);
+			const pipe = r.body!.pipeTo(fl.writable);
+			await env.MEDIA.put(o.key, fl.readable, {
 				httpMetadata: { contentType: r.headers.get("content-type") ?? undefined, cacheControl: r.headers.get("cache-control") ?? undefined },
 				customMetadata: meta,
 			});
+			await pipe;
 		}
 		const nextI = from + chunk.length;
 		if (nextI < list.objects.length) {
