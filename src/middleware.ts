@@ -131,7 +131,16 @@ function gatePage(next: string, error: boolean): Response {
 export const onRequest = defineMiddleware(async (context, next) => {
 	const { pathname } = context.url;
 	// CMS(管理画面・API)は EmDash 側で専用のヘッダーと認証があるため対象外
-	if (pathname.startsWith("/_emdash/") || pathname === "/_emdash") return next();
+	// 管理画面は検索結果に出さない(公開後も常に noindex)
+	if (pathname.startsWith("/_emdash/") || pathname === "/_emdash") {
+		const res = await next();
+		try {
+			res.headers.set("X-Robots-Tag", "noindex, nofollow");
+		} catch {
+			// ヘッダーが変更できないレスポンスはそのまま返す
+		}
+		return res;
+	}
 	const res = await gate(context, next);
 	return withSecurityHeaders(pathname === "/sitemap.xml" ? await addPagesSitemap(res, context.url.origin) : res);
 });
