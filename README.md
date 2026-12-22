@@ -171,6 +171,16 @@ D1 データベース、R2 バケット、`EMDASH_ENCRYPTION_KEY` の3点を必�
 - 寄付ページ:カード寄付の各金額の決済ページ URL(`src/data/donate.ts`)、遺贈チラシ・マンスリーサポーター申込書の PDF と表紙画像、申込書の郵送請求の受付先、FAQ の未支給の回答、「ご利用いただけるカード」「決済サービスについて」の正式文言
 - 写真・ロゴの元データへの差し替え(現在はデザインカンプからの切り出し)
 
+### 正式公開のときに必ずやること(noindex を外す)
+
+公開前は検索エンジンに載らないよう、次の3か所で止めています。公開時に外し忘れないこと。
+
+1. `wrangler.jsonc` の `env.client.vars.SITE_PASSWORD` を削除 → 合言葉ゲート・ページの `X-Robots-Tag: noindex`・robots.txt の全面拒否が自動で外れる
+2. `public/_headers` の `X-Robots-Tag: noindex` の1行を手で削除(静的ファイル用。これだけは自動で外れない)
+3. 公開後に robots.txt・トップページの応答ヘッダーで noindex が消えたことを確認
+
+管理画面(`/_emdash/`)の noindex は公開後もそのまま残す(`src/middleware.ts`)。
+
 ---
 
 ## トラブル対応:CMS が「EmDash is not initialized」になる
