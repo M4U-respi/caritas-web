@@ -60,7 +60,7 @@
 				"SITE_PASSWORD": "caritas",
 				"CONTACT_TO": "new.contact@caritas.jp",
 				"TURNSTILE_SITE_KEY": "0x4AAAAAAFbFNepGqqS-iqd7",
-				"CONTACT_HOSTS": "",
+				"CONTACT_HOSTS": "caritas-web.caritasjapan.workers.dev",
 			},
 			"ratelimits": [
 				{

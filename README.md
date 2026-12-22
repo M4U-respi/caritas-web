@@ -10,7 +10,9 @@ Astro + EmDash(CMS)+ Cloudflare Workers で構築したカリタスジャパン�
 | データベース | Cloudflare D1(`caritas-web`) |
 | メディア保存 | Cloudflare R2(`caritas-web-media`) |
 | ソース管理 | GitHub `M4U-respi/caritas-web` |
-| 確認用URL | https://caritas-web.respiration.workers.dev/ (管理画面 `/_emdash/admin`) |
+| ホスティング先 | Cloudflare アカウント「Info@caritas.jp's Account」(`main` への push で自動公開。ビルドコマンド `CLOUDFLARE_ENV=client npm run build` → `wrangler.jsonc` の `env.client` を使用) |
+| 確認用URL | https://caritas-web.caritasjapan.workers.dev/ (管理画面 `/_emdash/admin`) |
+| 旧確認用URL | https://caritas-web.respiration.workers.dev/ (制作側アカウント。2026-12-22 に自動公開を停止。いずれ削除) |
 | 閲覧制限 | 合言葉 `caritas`(`wrangler.jsonc` の `vars.SITE_PASSWORD`。削除すると制限解除。管理画面 `/_emdash/` は対象外) |
 
 ---
